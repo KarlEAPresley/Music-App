@@ -11,9 +11,22 @@
         "description": { "type": "string", "description": "A brief description of the song." },
         "story": { "type": "string", "description": "The story behind the recording for the 'Pay it Forward TCB' project." },
         "createdAt": { "type": "string", "format": "date-time", "description": "When the song was added." },
-        "userId": { "type": "string", "description": "The ID of the user who uploaded the song." }
+        "userId": { "type": "string", "description": "The ID of the user who uploaded the song." },
+        "averageRating": { "type": "number", "description": "The average rating of the song." },
+        "ratingCount": { "type": "number", "description": "The total number of ratings." }
       },
       "required": ["title", "audioUrl", "userId"]
+    },
+    "SongRating": {
+      "title": "SongRating",
+      "description": "A rating given to a song by a user.",
+      "type": "object",
+      "properties": {
+        "rating": { "type": "number", "description": "The rating value (1-5)." },
+        "userId": { "type": "string", "description": "The ID of the user who gave the rating." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the rating was given." }
+      },
+      "required": ["rating", "userId", "createdAt"]
     },
     "User": {
       "title": "User",
@@ -45,6 +58,10 @@
     "/songs/{songId}": {
       "schema": "Song",
       "description": "Collection of songs."
+    },
+    "/songs/{songId}/ratings/{userId}": {
+      "schema": "SongRating",
+      "description": "User ratings for a song."
     },
     "/songRequests/{requestId}": {
       "schema": "SongRequest",

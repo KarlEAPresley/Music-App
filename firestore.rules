@@ -56,7 +56,11 @@ service cloud.firestore {
       return data.keys().hasAll(['title', 'artist', 'audioUrl', 'createdAt', 'userId']) &&
              data.title is string && data.title.size() <= 100 &&
              data.artist is string && data.artist.size() <= 100 &&
-             data.audioUrl is string &&
+             data.audioUrl is string && data.audioUrl.size() <= 500 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             (!('story' in data) || (data.story is string && data.story.size() <= 2000)) &&
+             (!('averageRating' in data) || data.averageRating is number) &&
+             (!('ratingCount' in data) || data.ratingCount is number) &&
              data.createdAt is timestamp &&
              data.userId == request.auth.uid;
     }
@@ -91,9 +95,25 @@ service cloud.firestore {
       allow read: if true;
       
       // Only admins can create/update/delete songs
+      // Also allow users to update rating stats
       allow create: if isAdmin() && isValidSong(request.resource.data);
-      allow update: if isAdmin() && isValidSong(request.resource.data);
+      allow update: if (isAdmin() && isValidSong(request.resource.data)) || 
+                      (isAuthenticated() && 
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['averageRating', 'ratingCount']) &&
+                       request.resource.data.averageRating is number &&
+                       request.resource.data.ratingCount is number);
       allow delete: if isAdmin();
+
+      match /ratings/{userId} {
+        allow read: if true;
+        allow write: if isOwner(userId) && 
+                       request.resource.data.keys().hasAll(['rating', 'userId', 'createdAt']) &&
+                       request.resource.data.rating is number &&
+                       request.resource.data.rating >= 1 &&
+                       request.resource.data.rating <= 5 &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.createdAt is timestamp;
+      }
     }
 
     match /songRequests/{requestId} {
@@ -104,7 +124,9 @@ service cloud.firestore {
       allow create: if isAuthenticated() && 
                       request.resource.data.keys().hasAll(['songTitle', 'userId', 'createdAt']) &&
                       request.resource.data.songTitle is string &&
-                      request.resource.data.userId == request.auth.uid;
+                      request.resource.data.songTitle.size() <= 100 &&
+                      request.resource.data.userId == request.auth.uid &&
+                      request.resource.data.createdAt is timestamp;
       
       // Only admins can delete requests
       allow delete: if isAdmin();

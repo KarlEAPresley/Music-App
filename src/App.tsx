@@ -26,7 +26,9 @@ import {
   Loader2,
   ExternalLink,
   Share2,
-  Check
+  Check,
+  Sparkles,
+  Quote
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -48,7 +50,9 @@ import {
   deleteDoc,
   serverTimestamp,
   Timestamp,
-  getDocFromServer
+  getDocFromServer,
+  updateDoc,
+  runTransaction
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { GoogleGenAI } from "@google/genai";
@@ -174,6 +178,14 @@ interface Song {
   story?: string;
   createdAt: Timestamp;
   userId: string;
+  averageRating?: number;
+  ratingCount?: number;
+}
+
+interface SongRating {
+  rating: number;
+  userId: string;
+  createdAt: Timestamp;
 }
 
 interface UserProfile {
@@ -183,53 +195,69 @@ interface UserProfile {
 
 // --- Components ---
 
-const GoldRecord = ({ isPlaying }: { isPlaying: boolean }) => (
-  <div className="relative w-80 h-80 md:w-[500px] md:h-[500px] mx-auto">
-    {/* Atmospheric Stage Glow */}
-    <div className="absolute inset-[-60px] bg-yellow-500/5 blur-[100px] rounded-full animate-pulse" />
-    
-    <motion.div 
-      animate={{ rotate: isPlaying ? 360 : 0 }}
-      transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
-      className={cn(
-        "w-full h-full rounded-full shadow-[0_0_120px_rgba(0,0,0,0.9)] flex items-center justify-center overflow-hidden relative border-[4px] border-[#bf953f]/30",
-        isPlaying && "pulse-gold"
-      )}
-    >
-      {/* CSS Gold Record Logo */}
-      <div className="absolute inset-0 bg-gradient-to-br from-[#bf953f] via-[#fcf6ba] to-[#aa771c] flex items-center justify-center">
-        {/* Concentric Grooves */}
-        <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'repeating-radial-gradient(circle, transparent, transparent 2px, black 3px, transparent 4px)' }} />
-        
-        {/* Logo Text Overlay */}
-        <div className="relative z-10 flex flex-col items-center text-center px-12">
-          <h2 className="text-4xl md:text-7xl font-display text-[#800000] leading-none tracking-tighter drop-shadow-md">
-            Karl E.A.<br />Presley
-          </h2>
-          <div className="h-px w-24 bg-[#800000]/30 my-4" />
-          <p className="text-xl md:text-4xl font-serif italic font-bold text-[#800000] tracking-tight drop-shadow-sm">
-            Productions
-          </p>
-        </div>
-      </div>
+const GoldRecord = ({ isPlaying, audioData }: { isPlaying: boolean, audioData?: Uint8Array }) => {
+  // Calculate average frequency for the pulse effect
+  const avgFreq = audioData && audioData.length > 0 
+    ? audioData.reduce((acc, val) => acc + val, 0) / audioData.length 
+    : 0;
+  
+  const pulseScale = 1 + (avgFreq / 255) * 0.15;
+  const glowOpacity = 0.05 + (avgFreq / 255) * 0.2;
+
+  return (
+    <div className="relative w-80 h-80 md:w-[500px] md:h-[500px] mx-auto">
+      {/* Atmospheric Stage Glow - Reacts to Audio */}
+      <motion.div 
+        animate={{ 
+          scale: isPlaying ? pulseScale : 1,
+          opacity: isPlaying ? glowOpacity : 0.05
+        }}
+        className="absolute inset-[-60px] bg-yellow-500 blur-[100px] rounded-full" 
+      />
       
-      {/* Metallic Shimmer Overlay */}
-      <div className="absolute inset-0 gold-shimmer opacity-30 pointer-events-none" />
-    </motion.div>
-    
-    {/* Luxury Needle Arm */}
-    <motion.div 
-      animate={{ rotate: isPlaying ? 24 : -25 }}
-      transition={{ type: "spring", stiffness: 35, damping: 20, mass: 1.5 }}
-      className="absolute -top-16 -right-16 w-64 h-10 bg-gradient-to-b from-gray-200 via-gray-400 to-gray-600 rounded-full origin-right shadow-[0_20px_50px_rgba(0,0,0,0.5)] z-30 border-[1px] border-white/30"
-      style={{ transformOrigin: 'right center' }}
-    >
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-14 h-14 bg-zinc-800 rounded-xl shadow-2xl border border-white/10 flex items-center justify-center">
-        <div className="w-1.5 h-10 bg-red-600 rounded-full shadow-[0_0_15px_rgba(220,38,38,1)]" />
-      </div>
-    </motion.div>
-  </div>
-);
+      <motion.div 
+        animate={{ rotate: isPlaying ? 360 : 0 }}
+        transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
+        className={cn(
+          "w-full h-full rounded-full shadow-[0_0_120px_rgba(0,0,0,0.9)] flex items-center justify-center overflow-hidden relative border-[4px] border-[#bf953f]/30",
+          isPlaying && "pulse-gold"
+        )}
+      >
+        {/* CSS Gold Record Logo */}
+        <div className="absolute inset-0 bg-gradient-to-br from-[#bf953f] via-[#fcf6ba] to-[#aa771c] flex items-center justify-center">
+          {/* Concentric Grooves */}
+          <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'repeating-radial-gradient(circle, transparent, transparent 2px, black 3px, transparent 4px)' }} />
+          
+          {/* Logo Text Overlay */}
+          <div className="relative z-10 flex flex-col items-center text-center px-12">
+            <h2 className="text-4xl md:text-7xl font-display text-[#800000] leading-none tracking-tighter drop-shadow-md">
+              Karl E.A.<br />Presley
+            </h2>
+            <div className="h-px w-24 bg-[#800000]/30 my-4" />
+            <p className="text-xl md:text-4xl font-serif italic font-bold text-[#800000] tracking-tight drop-shadow-sm">
+              Productions
+            </p>
+          </div>
+        </div>
+        
+        {/* Metallic Shimmer Overlay */}
+        <div className="absolute inset-0 gold-shimmer opacity-30 pointer-events-none" />
+      </motion.div>
+      
+      {/* Luxury Needle Arm */}
+      <motion.div 
+        animate={{ rotate: isPlaying ? 24 : -25 }}
+        transition={{ type: "spring", stiffness: 35, damping: 20, mass: 1.5 }}
+        className="absolute -top-16 -right-16 w-64 h-10 bg-gradient-to-b from-gray-200 via-gray-400 to-gray-600 rounded-full origin-right shadow-[0_20px_50px_rgba(0,0,0,0.5)] z-30 border-[1px] border-white/30"
+        style={{ transformOrigin: 'right center' }}
+      >
+        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-14 h-14 bg-zinc-800 rounded-xl shadow-2xl border border-white/10 flex items-center justify-center">
+          <div className="w-1.5 h-10 bg-red-600 rounded-full shadow-[0_0_15px_rgba(220,38,38,1)]" />
+        </div>
+      </motion.div>
+    </div>
+  );
+};
 
 function App() {
   const [user, setUser] = useState<FirebaseUser | null>(null);
@@ -251,8 +279,66 @@ function App() {
   const [hasApiKey, setHasApiKey] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoError, setLogoError] = useState(false);
+  const [userRating, setUserRating] = useState<number>(0);
+  const [audioData, setAudioData] = useState<Uint8Array>(new Uint8Array(0));
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const analyzerRef = useRef<AnalyserNode | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
+
+  // --- Audio Visualization Setup ---
+  useEffect(() => {
+    if (!audioRef.current) return;
+
+    const initAudio = () => {
+      if (!audioContextRef.current) {
+        audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+        analyzerRef.current = audioContextRef.current.createAnalyser();
+        analyzerRef.current.fftSize = 256;
+        
+        sourceRef.current = audioContextRef.current.createMediaElementSource(audioRef.current);
+        sourceRef.current.connect(analyzerRef.current);
+        analyzerRef.current.connect(audioContextRef.current.destination);
+      }
+    };
+
+    const updateVisuals = () => {
+      if (analyzerRef.current) {
+        const dataArray = new Uint8Array(analyzerRef.current.frequencyBinCount);
+        analyzerRef.current.getByteFrequencyData(dataArray);
+        setAudioData(dataArray);
+      }
+      animationFrameRef.current = requestAnimationFrame(updateVisuals);
+    };
+
+    const handlePlay = () => {
+      initAudio();
+      if (audioContextRef.current?.state === 'suspended') {
+        audioContextRef.current.resume();
+      }
+      updateVisuals();
+    };
+
+    const handlePause = () => {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+
+    const audio = audioRef.current;
+    audio.addEventListener('play', handlePlay);
+    audio.addEventListener('pause', handlePause);
+
+    return () => {
+      audio.removeEventListener('play', handlePlay);
+      audio.removeEventListener('pause', handlePause);
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, []);
 
   // --- Veo API Key Check ---
   useEffect(() => {
@@ -349,6 +435,79 @@ function App() {
     });
     return unsubscribe;
   }, [user]);
+  
+  const currentSong = songs[currentSongIndex];
+
+  // --- Current User's Rating for Current Song ---
+  useEffect(() => {
+    if (!user || !currentSong) {
+      setUserRating(0);
+      return;
+    }
+
+    const path = `songs/${currentSong.id}/ratings/${user.uid}`;
+    const unsubscribe = onSnapshot(doc(db, `songs/${currentSong.id}/ratings`, user.uid), (snapshot) => {
+      if (snapshot.exists()) {
+        setUserRating(snapshot.data().rating);
+      } else {
+        setUserRating(0);
+      }
+    }, (error) => {
+      // Silently fail for ratings if not found or permission denied (though rules allow read)
+      console.warn("Rating fetch error:", error);
+    });
+    return unsubscribe;
+  }, [user, currentSong]);
+
+  const handleRate = async (rating: number) => {
+    if (!user) {
+      handleSignIn();
+      return;
+    }
+    if (!currentSong) return;
+
+    const path = `songs/${currentSong.id}/ratings/${user.uid}`;
+    try {
+      await runTransaction(db, async (transaction) => {
+        const songRef = doc(db, 'songs', currentSong.id);
+        const ratingRef = doc(db, `songs/${currentSong.id}/ratings`, user.uid);
+        
+        const songSnap = await transaction.get(songRef);
+        const ratingSnap = await transaction.get(ratingRef);
+
+        if (!songSnap.exists()) throw new Error("Song does not exist!");
+
+        const songData = songSnap.data() as Song;
+        const oldRating = ratingSnap.exists() ? ratingSnap.data().rating : 0;
+        
+        let newRatingCount = songData.ratingCount || 0;
+        let newAverageRating = songData.averageRating || 0;
+
+        if (!ratingSnap.exists()) {
+          // New rating
+          newAverageRating = ((newAverageRating * newRatingCount) + rating) / (newRatingCount + 1);
+          newRatingCount += 1;
+        } else {
+          // Update existing rating
+          newAverageRating = ((newAverageRating * newRatingCount) - oldRating + rating) / newRatingCount;
+        }
+
+        transaction.set(ratingRef, {
+          rating,
+          userId: user.uid,
+          createdAt: serverTimestamp()
+        });
+
+        transaction.update(songRef, {
+          averageRating: newAverageRating,
+          ratingCount: newRatingCount
+        });
+      });
+      setUserRating(rating);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  };
 
   const toggleFavorite = async (songId: string) => {
     if (!user) {
@@ -411,8 +570,6 @@ function App() {
     }
   };
 
-  const currentSong = songs[currentSongIndex];
-
   const playSong = async (index: number) => {
     setCurrentSongIndex(index);
     setIsPlaying(true);
@@ -456,6 +613,7 @@ function App() {
     const file = formData.get('audio') as File;
     const title = formData.get('title') as string;
     const description = formData.get('description') as string;
+    const story = formData.get('story') as string;
 
     if (!file || !title) return;
 
@@ -471,6 +629,7 @@ function App() {
         artist: 'Karl E.A. Presley',
         audioUrl,
         description,
+        story,
         createdAt: serverTimestamp(),
         userId: user.uid
       });
@@ -658,6 +817,23 @@ function App() {
         </motion.div>
 
         <div className="flex items-center gap-8">
+          {/* Subtle Waveform Visualizer */}
+          {isPlaying && audioData.length > 0 && (
+            <div className="hidden md:flex items-end gap-1 h-8 px-8 border-x border-white/5">
+              {Array.from({ length: 12 }).map((_, i) => {
+                const freq = audioData[i * 4] || 0;
+                const height = Math.max(4, (freq / 255) * 32);
+                return (
+                  <motion.div
+                    key={i}
+                    animate={{ height }}
+                    className="w-1 bg-red-500/40 rounded-full"
+                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                  />
+                );
+              })}
+            </div>
+          )}
           {user ? (
             <div className="flex items-center gap-6">
               {profile?.role === 'admin' && (
@@ -697,7 +873,7 @@ function App() {
             transition={{ duration: 1.5, ease: "easeOut" }}
             className="relative"
           >
-            <GoldRecord isPlaying={isPlaying} />
+            <GoldRecord isPlaying={isPlaying} audioData={audioData} />
           </motion.div>
 
           <div className="space-y-12">
@@ -716,6 +892,32 @@ function App() {
                   <p className="text-2xl font-serif italic text-red-500 tracking-wide text-shadow-red">
                     {currentSong?.artist || "Karl E.A. Presley"}
                   </p>
+                  {currentSong && (
+                    <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            onClick={() => handleRate(star)}
+                            className="p-1 hover:scale-125 transition-transform"
+                          >
+                            <Star 
+                              size={20} 
+                              className={cn(
+                                "transition-colors",
+                                star <= userRating ? "text-yellow-500 fill-yellow-500" : "text-white/20"
+                              )} 
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      {currentSong.ratingCount && currentSong.ratingCount > 0 && (
+                        <span className="text-[10px] uppercase tracking-widest text-white/40 font-black">
+                          ({currentSong.averageRating?.toFixed(1)} / {currentSong.ratingCount})
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {currentSong && (
                     <div className="flex items-center gap-2">
                       <button 
@@ -771,7 +973,7 @@ function App() {
               </button>
             </div>
 
-            <audio ref={audioRef} src={currentSong?.audioUrl} onEnded={nextSong} />
+            <audio ref={audioRef} src={currentSong?.audioUrl} onEnded={nextSong} crossOrigin="anonymous" />
           </div>
         </div>
 
@@ -799,33 +1001,76 @@ function App() {
                 animate={{ opacity: 1, x: 0 }}
                 className="space-y-16"
               >
-                {/* MC Intro Section */}
-                <div className="space-y-8">
-                  <div className="flex items-center gap-4">
-                    <div className="h-px flex-1 bg-white/20" />
-                    <span className="text-[12px] uppercase tracking-[0.5em] text-white/50 font-black">Live Introduction</span>
-                    <div className="h-px w-12 bg-white/20" />
+                {/* MC Intro Section - Theatrical Spotlight */}
+                <div className="relative p-12 rounded-[60px] overflow-hidden group">
+                  <div className="absolute inset-0 spotlight opacity-40 group-hover:opacity-60 transition-opacity duration-1000" />
+                  <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black/40" />
+                  
+                  <div className="relative z-10 space-y-10">
+                    <div className="flex items-center justify-center gap-6">
+                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#bf953f] to-transparent opacity-30" />
+                      <div className="flex items-center gap-3">
+                        <Mic2 size={16} className="text-[#bf953f] animate-pulse" />
+                        <span className="text-[11px] uppercase tracking-[0.6em] text-[#bf953f] font-black drop-shadow-sm">Live from the Showroom</span>
+                      </div>
+                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#bf953f] to-transparent opacity-30" />
+                    </div>
+
+                    <div className="relative text-center px-8">
+                      <Quote className="absolute -top-6 -left-2 text-white/5 w-24 h-24 rotate-12" />
+                      <p className="text-4xl md:text-6xl font-serif italic leading-[1.1] text-white font-medium drop-shadow-[0_5px_15px_rgba(0,0,0,0.6)] tracking-tight">
+                        {mcIntro.introduction}
+                      </p>
+                      <Quote className="absolute -bottom-6 -right-2 text-white/5 w-24 h-24 -rotate-12" />
+                    </div>
+
+                    <div className="flex justify-center">
+                      <div className="flex gap-2">
+                        {[...Array(3)].map((_, i) => (
+                          <div key={i} className="w-1.5 h-1.5 rounded-full bg-[#bf953f]/40" />
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                  <p className="text-3xl md:text-5xl font-serif italic leading-[1.2] text-white font-medium drop-shadow-[0_2px_10px_rgba(0,0,0,0.5)]">
-                    "{mcIntro.introduction}"
-                  </p>
                 </div>
 
-                {/* TCB Story Section */}
-                <div className="space-y-8 luxury-glass p-12 rounded-[40px] border-white/20 shadow-2xl">
-                  <div className="flex items-center gap-4">
-                    <Heart size={24} className="text-red-600 fill-red-600/20" />
-                    <span className="text-[12px] uppercase tracking-[0.5em] text-red-500 font-black">Pay It Forward TCB</span>
-                  </div>
-                  <div className="space-y-6">
-                    <h3 className="text-3xl font-display uppercase tracking-tight text-white/60">The Story Behind the Track</h3>
-                    <p className="text-xl md:text-2xl font-serif leading-relaxed text-white/90 font-light italic drop-shadow-sm">
-                      {mcIntro.story}
-                    </p>
-                  </div>
-                  <div className="pt-8 border-t border-white/10 flex justify-between items-center">
-                    <span className="text-[10px] uppercase tracking-[0.3em] text-white/40 font-black">Taking Care of Business</span>
-                    <div className="w-3 h-3 bg-red-600 rounded-full shadow-[0_0_10px_rgba(220,38,38,0.5)]" />
+                {/* TCB Story Section - Gold Foil Aesthetic */}
+                <div className="relative group">
+                  <div className="absolute -inset-1 bg-gradient-to-r from-[#bf953f] via-[#fcf6ba] to-[#aa771c] rounded-[42px] blur opacity-20 group-hover:opacity-40 transition duration-1000" />
+                  <div className="relative space-y-10 gold-border p-16 rounded-[40px] shadow-2xl overflow-hidden">
+                    <div className="absolute top-0 right-0 p-8 opacity-5">
+                      <span className="text-8xl font-display uppercase tracking-tighter leading-none">TCB</span>
+                    </div>
+
+                    <div className="flex items-center gap-6">
+                      <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#bf953f] to-[#aa771c] flex items-center justify-center shadow-lg shadow-yellow-900/20">
+                        <Heart size={20} className="text-[#800000] fill-[#800000]/20" />
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-[12px] uppercase tracking-[0.5em] text-[#bf953f] font-black block">Pay It Forward</span>
+                        <div className="h-0.5 w-12 bg-red-600" />
+                      </div>
+                    </div>
+
+                    <div className="space-y-8 relative z-10">
+                      <h3 className="text-4xl font-display uppercase tracking-tight text-white/80 leading-none">
+                        The Story <span className="text-[#bf953f]">Behind</span> the Track
+                      </h3>
+                      <p className="text-2xl md:text-3xl font-serif leading-relaxed text-white/90 font-light italic drop-shadow-sm border-l-2 border-[#bf953f]/20 pl-8">
+                        {currentSong?.story || mcIntro.story}
+                      </p>
+                    </div>
+
+                    <div className="pt-10 flex justify-between items-center relative z-10">
+                      <div className="flex items-center gap-4">
+                        <Sparkles size={16} className="text-[#bf953f]" />
+                        <span className="text-[10px] uppercase tracking-[0.4em] text-white/30 font-black">Taking Care of Business</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 bg-red-600 rounded-full shadow-[0_0_15px_rgba(220,38,38,0.8)] animate-pulse" />
+                        <span className="text-[9px] uppercase tracking-widest text-red-500 font-bold">On Air</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -932,10 +1177,18 @@ function App() {
                     filteredSongs.map((song) => {
                       const idx = songs.findIndex(s => s.id === song.id);
                       return (
-                        <button
+                        <div
                           key={song.id}
                           onClick={() => playSong(idx)}
-                          className="w-full group flex items-center justify-between py-6 border-b border-white/20 hover:border-white/40 transition-all"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              playSong(idx);
+                            }
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          className="w-full group flex items-center justify-between py-6 border-b border-white/20 hover:border-white/40 transition-all cursor-pointer outline-none focus:border-white/60"
                         >
                           <div className="flex items-center gap-8">
                             <span className="text-sm font-mono text-white/40 group-hover:text-white transition-colors">
@@ -943,7 +1196,17 @@ function App() {
                             </span>
                             <div className="text-left">
                               <p className="text-3xl font-display uppercase tracking-tight group-hover:text-red-500 transition-colors text-white">{song.title}</p>
-                              <p className="text-[10px] uppercase tracking-[0.3em] text-white/40 font-black mt-1">Karl E.A. Presley</p>
+                              <div className="flex items-center gap-4 mt-1">
+                                <p className="text-[10px] uppercase tracking-[0.3em] text-white/40 font-black">Karl E.A. Presley</p>
+                                {song.ratingCount && song.ratingCount > 0 && (
+                                  <div className="flex items-center gap-1">
+                                    <Star size={8} className="text-yellow-500 fill-yellow-500" />
+                                    <span className="text-[8px] uppercase tracking-widest text-white/30 font-black">
+                                      {song.averageRating?.toFixed(1)}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
                           <div className="flex items-center gap-4">
@@ -998,7 +1261,7 @@ function App() {
                               <Play size={20} />
                             </div>
                           </div>
-                        </button>
+                        </div>
                       );
                     })
                   ) : (
@@ -1078,7 +1341,11 @@ function App() {
                   </div>
                   <div className="space-y-4">
                     <label className="text-[10px] uppercase tracking-[0.3em] text-white/30 font-black">Description</label>
-                    <textarea name="description" className="w-full bg-transparent border-b border-white/10 py-4 text-xl font-serif italic focus:outline-none focus:border-white transition-all h-32 resize-none" placeholder="The story..." />
+                    <textarea name="description" className="w-full bg-transparent border-b border-white/10 py-4 text-xl font-serif italic focus:outline-none focus:border-white transition-all h-24 resize-none" placeholder="Short teaser..." />
+                  </div>
+                  <div className="space-y-4">
+                    <label className="text-[10px] uppercase tracking-[0.3em] text-white/30 font-black">TCB Story</label>
+                    <textarea name="story" className="w-full bg-transparent border-b border-white/10 py-4 text-xl font-serif italic focus:outline-none focus:border-white transition-all h-32 resize-none" placeholder="The full story behind the track..." />
                   </div>
                 </div>
                 
