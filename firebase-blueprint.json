@@ -1,0 +1,69 @@
+{
+  "entities": {
+    "Song": {
+      "title": "Song",
+      "description": "A song recorded by Karl E.A. Presley.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "The title of the song." },
+        "artist": { "type": "string", "description": "The artist name (usually Karl E.A. Presley)." },
+        "audioUrl": { "type": "string", "description": "The URL to the audio file in Firebase Storage." },
+        "description": { "type": "string", "description": "A brief description of the song." },
+        "story": { "type": "string", "description": "The story behind the recording for the 'Pay it Forward TCB' project." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the song was added." },
+        "userId": { "type": "string", "description": "The ID of the user who uploaded the song." }
+      },
+      "required": ["title", "audioUrl", "userId"]
+    },
+    "User": {
+      "title": "User",
+      "description": "A user of the application.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "The user's display name." },
+        "email": { "type": "string", "description": "The user's email address." },
+        "role": { "type": "string", "enum": ["admin", "fan"], "description": "The user's role." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the user was created." }
+      },
+      "required": ["email", "role"]
+    },
+    "SongRequest": {
+      "title": "SongRequest",
+      "description": "A request for a song to be added to the jukebox.",
+      "type": "object",
+      "properties": {
+        "songTitle": { "type": "string", "description": "The title of the requested song." },
+        "artist": { "type": "string", "description": "The artist of the requested song." },
+        "userEmail": { "type": "string", "description": "The email of the user who made the request." },
+        "userId": { "type": "string", "description": "The ID of the user who made the request." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the request was made." }
+      },
+      "required": ["songTitle", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/songs/{songId}": {
+      "schema": "Song",
+      "description": "Collection of songs."
+    },
+    "/songRequests/{requestId}": {
+      "schema": "SongRequest",
+      "description": "Collection of song requests."
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Collection of users."
+    },
+    "/users/{userId}/userFavorites/{songId}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "favorited": { "type": "boolean" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["favorited"]
+      },
+      "description": "User's favorite songs."
+    }
+  }
+}

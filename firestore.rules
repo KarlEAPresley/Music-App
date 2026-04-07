@@ -1,0 +1,113 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: userId (from Auth)
+// Fields:
+//   - name: string (optional)
+//   - email: string (required)
+//   - role: string (required, 'admin' | 'fan')
+//   - createdAt: timestamp (required)
+//
+// Collection: songs
+// Document ID: auto-generated
+// Fields:
+//   - title: string (required, max 100)
+//   - artist: string (required, max 100)
+//   - audioUrl: string (required, valid URL)
+//   - description: string (optional, max 500)
+//   - story: string (optional, max 2000)
+//   - createdAt: timestamp (required)
+//   - userId: string (required, owner UID)
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "theelvispresleyshow@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+             data.email is string &&
+             data.role in ['admin', 'fan'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidSong(data) {
+      return data.keys().hasAll(['title', 'artist', 'audioUrl', 'createdAt', 'userId']) &&
+             data.title is string && data.title.size() <= 100 &&
+             data.artist is string && data.artist.size() <= 100 &&
+             data.audioUrl is string &&
+             data.createdAt is timestamp &&
+             data.userId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Users can read their own profile, admins can read all
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Users can create their own profile as 'fan', unless they are the default admin
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      (request.resource.data.role == 'fan' || isAdmin());
+      
+      // Only admins can update roles
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
+                      ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+
+      // User favorites subcollection
+      match /userFavorites/{songId} {
+        allow read: if isOwner(userId);
+        allow write: if isOwner(userId) && 
+                       request.resource.data.keys().hasAll(['favorited']) &&
+                       request.resource.data.favorited is bool;
+      }
+    }
+
+    match /songs/{songId} {
+      // Anyone can read songs (public jukebox)
+      allow read: if true;
+      
+      // Only admins can create/update/delete songs
+      allow create: if isAdmin() && isValidSong(request.resource.data);
+      allow update: if isAdmin() && isValidSong(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /songRequests/{requestId} {
+      // Admins can see all requests
+      allow read: if isAdmin();
+      
+      // Authenticated users can create requests
+      allow create: if isAuthenticated() && 
+                      request.resource.data.keys().hasAll(['songTitle', 'userId', 'createdAt']) &&
+                      request.resource.data.songTitle is string &&
+                      request.resource.data.userId == request.auth.uid;
+      
+      // Only admins can delete requests
+      allow delete: if isAdmin();
+    }
+  }
+}
